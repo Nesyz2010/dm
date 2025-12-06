@@ -1,0 +1,520 @@
+-- ============================================
+-- BLOX FRUITS AUTO FARM
+-- ============================================
+
+repeat task.wait() until game:IsLoaded()
+repeat task.wait() until game.Players.LocalPlayer
+repeat task.wait() until game.Players.LocalPlayer.Character
+wait(2)
+
+-- ========== SERVICES ==========
+local plr = game.Players.LocalPlayer
+local replicated = game:GetService("ReplicatedStorage")
+local TW = game:GetService("TweenService")
+local RunSer = game:GetService("RunService")
+
+repeat wait() until plr.Character
+repeat wait() until plr.Character:FindFirstChild("HumanoidRootPart")
+
+local Root = plr.Character.HumanoidRootPart
+
+-- ========== CONFIG FARM (ĐIỀN Ở ĐÂY) ==========
+_G.AutoFarm = true
+_G.SelectWeapon = "Combat"
+_G.FastAttack = true
+_G.BringMob = true -- BẬT/TẮT BRING MOB
+
+-- Thông tin quest
+local QuestGiver = "Cake Quest Giver 2"  
+local QuestName = "CakeQuest2"
+local QuestLevel = 2 
+
+-- Farm nhiều mob
+local UseMobList = true
+local MobList = {
+    "Cookie Crafter",
+    "Cake Guard", 
+    "Baking Staff",
+    "Head Baker"
+}
+
+-- Khoảng cách farm
+local FarmDistance = CFrame.new(0, 30, 0)
+
+-- ========== BRING MOB SYSTEM ==========
+local function TweenObject(Object, Pos, Speed)
+    Speed = Speed or 350
+    if not Object or not Pos then return end
+    
+    local Distance = (Pos.Position - Object.Position).Magnitude
+    local info = TweenInfo.new(Distance / Speed, Enum.EasingStyle.Linear)
+    local tween = TW:Create(Object, info, {CFrame = Pos})
+    tween:Play()
+end
+
+local function GetMobPosition(EnemiesName)
+    local pos = Vector3.zero
+    local count = 0
+    
+    for _, v in pairs(workspace.Enemies:GetChildren()) do
+        if v.Name == EnemiesName and v:FindFirstChild("HumanoidRootPart") then
+            pos = pos + v.HumanoidRootPart.Position
+            count = count + 1
+        end
+    end
+    
+    if count == 0 then
+        return nil
+    end
+    
+    return pos / count
+end
+
+BringEnemy = function()
+    if not _G.BringMob then return end
+    
+    local enemies = workspace.Enemies:GetChildren()
+    if #enemies == 0 then return end
+    
+    local totalpos = {}
+    
+    -- Lấy vị trí trung bình cho từng loại mob
+    for _, v in pairs(enemies) do
+        if not totalpos[v.Name] then
+            totalpos[v.Name] = GetMobPosition(v.Name)
+        end
+    end
+    
+    -- Nhóm mob lại gần vị trí trung bình
+    for _, v in pairs(workspace.Enemies:GetChildren()) do
+        if v:FindFirstChild("Humanoid") and v:FindFirstChild("HumanoidRootPart") then
+            local hrp = v.HumanoidRootPart
+            local humanoid = v.Humanoid
+            
+            -- Chỉ bring mob đang farm (trong MobList)
+            local shouldBring = false
+            for _, mobName in pairs(MobList) do
+                if v.Name == mobName then
+                    shouldBring = true
+                    break
+                end
+            end
+            
+            if shouldBring and humanoid.Health > 0 and (hrp.Position - plr.Character.HumanoidRootPart.Position).Magnitude <= 350 then
+                local mobPos = totalpos[v.Name]
+                
+                if mobPos then
+                    local TargetCFrame = CFrame.new(mobPos.X, mobPos.Y, mobPos.Z)
+                    local Distance = (hrp.Position - TargetCFrame.Position).Magnitude
+                    
+                    if Distance > 3 and Distance <= 280 then
+                        TweenObject(hrp, TargetCFrame, 300)
+                        
+                        -- Vô hiệu hóa va chạm và di chuyển
+                        hrp.CanCollide = false
+                        humanoid.WalkSpeed = 0
+                        humanoid.JumpPower = 0
+                        
+                        -- Xóa Animator
+                        if humanoid:FindFirstChild("Animator") then
+                            humanoid.Animator:Destroy()
+                        end
+                        
+                        -- Mở rộng simulation radius
+                        pcall(function()
+                            sethiddenproperty(plr, "SimulationRadius", math.huge)
+                        end)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Chạy Bring Mob liên tục
+task.spawn(function()
+    while task.wait(0.1) do
+        if _G.BringMob and _G.AutoFarm then
+            pcall(function()
+                BringEnemy()
+            end)
+        end
+    end
+end)
+
+-- ========== TÌM NPC THEO TÊN ==========
+local function FindNPC(npcName)
+    -- Tìm trong NPCs folder
+    if workspace:FindFirstChild("NPCs") then
+        for _, npc in pairs(workspace.NPCs:GetChildren()) do
+            if npc.Name == npcName and npc:FindFirstChild("HumanoidRootPart") then
+                return npc.HumanoidRootPart.CFrame
+            end
+        end
+    end
+    
+    -- Tìm trong workspace
+    for _, npc in pairs(workspace:GetChildren()) do
+        if npc.Name == npcName and npc:FindFirstChild("HumanoidRootPart") then
+            return npc.HumanoidRootPart.CFrame
+        end
+    end
+    
+    -- Tìm trong Map
+    if workspace:FindFirstChild("Map") then
+        for _, area in pairs(workspace.Map:GetChildren()) do
+            for _, npc in pairs(area:GetDescendants()) do
+                if npc.Name == npcName and npc:IsA("Model") and npc:FindFirstChild("HumanoidRootPart") then
+                    return npc.HumanoidRootPart.CFrame
+                end
+            end
+        end
+    end
+    
+    return nil
+end
+
+-- ========== NHẬN QUEST ==========
+local function GetQuest()
+    -- Kiểm tra đã có quest chưa
+    if plr.PlayerGui.Main.Quest.Visible then
+        local questTitle = plr.PlayerGui.Main.Quest.Container.QuestTitle.Title.Text
+        -- Check xem quest có đúng không
+        for _, mobName in pairs(MobList) do
+            if string.find(questTitle, mobName) then
+                return true
+            end
+        end
+        -- Quest sai, hủy
+        print("❌ Quest sai, hủy quest...")
+        replicated.Remotes.CommF_:InvokeServer("AbandonQuest")
+        wait(0.5)
+    end
+    
+    -- Tìm NPC nhận quest
+    print("🔍 Đang tìm NPC: "..QuestGiver.."...")
+    local npcPos = FindNPC(QuestGiver)
+    
+    if npcPos then
+        print("✅ Tìm thấy NPC!")
+        print("📋 Đang đi nhận quest...")
+        Teleport(npcPos)
+        wait(1.5)
+        
+        -- Nhận quest
+        replicated.Remotes.CommF_:InvokeServer("StartQuest", QuestName, QuestLevel)
+        print("✅ Đã nhận quest: "..QuestName)
+        wait(0.5)
+        return true
+    else
+        print("❌ Không tìm thấy NPC: "..QuestGiver)
+        return false
+    end
+end
+
+-- ========== TÌM MOB ==========
+local function FindAnyMob(mobList)
+    local nearestMob = nil
+    local shortestDist = math.huge
+    
+    for _, mob in pairs(workspace.Enemies:GetChildren()) do
+        for _, targetName in pairs(mobList) do
+            if mob.Name == targetName and mob:FindFirstChild("HumanoidRootPart") and mob:FindFirstChild("Humanoid") then
+                if mob.Humanoid.Health > 0 then
+                    local dist = (mob.HumanoidRootPart.Position - plr.Character.HumanoidRootPart.Position).Magnitude
+                    if dist < shortestDist then
+                        shortestDist = dist
+                        nearestMob = mob
+                    end
+                end
+            end
+        end
+    end
+    
+    return nearestMob
+end
+
+-- ========== WEAPON AUTO SELECT ==========
+local function EquipWeapon(weaponName)
+    if not weaponName then return end
+    pcall(function()
+        if plr.Backpack:FindFirstChild(weaponName) then
+            plr.Character.Humanoid:EquipTool(plr.Backpack:FindFirstChild(weaponName))
+        end
+    end)
+end
+
+spawn(function()
+    while wait(1) do
+        pcall(function()
+            for _, v in pairs(plr.Backpack:GetChildren()) do
+                if v:IsA("Tool") and v.ToolTip == "Melee" then
+                    _G.SelectWeapon = v.Name
+                    break
+                end
+            end
+        end)
+    end
+end)
+
+-- ========== TWEEN SYSTEM ==========
+local block = Instance.new("Part", workspace)
+block.Size = Vector3.new(5, 1, 5)
+block.Name = "FarmBlock"
+block.Anchored = true
+block.CanCollide = false
+block.CanTouch = false
+block.Transparency = 1
+
+task.spawn(function()
+    repeat task.wait() until plr.Character and plr.Character.PrimaryPart
+    block.CFrame = plr.Character.PrimaryPart.CFrame
+    while task.wait() do
+        pcall(function()
+            if _G.AutoFarm then
+                local b = plr.Character and plr.Character.PrimaryPart
+                if b and (b.Position - block.Position).Magnitude <= 200 then
+                    b.CFrame = block.CFrame
+                else
+                    block.CFrame = b.CFrame
+                end
+            end
+        end)
+    end
+end)
+
+function Teleport(target)
+    pcall(function()
+        local character = plr.Character
+        if not character or not character:FindFirstChild("HumanoidRootPart") then
+            return
+        end
+        
+        local distance = (target.Position - block.Position).Magnitude
+        
+        if distance < 10 then
+            block.CFrame = target
+            return
+        end
+        
+        local tweenInfo = TweenInfo.new(distance / 300, Enum.EasingStyle.Linear)
+        local tween = TW:Create(block, tweenInfo, {CFrame = target})
+        
+        if plr.Character.Humanoid.Sit == true then
+            plr.Character.Humanoid.Sit = false
+        end
+        
+        tween:Play()
+        
+        task.spawn(function()
+            local timeout = tick() + (distance / 300) + 5
+            while tween.PlaybackState == Enum.PlaybackState.Playing and tick() < timeout do
+                if not _G.AutoFarm then
+                    tween:Cancel()
+                    break
+                end
+                task.wait()
+            end
+        end)
+    end)
+end
+
+-- ========== FAST ATTACK SYSTEM ==========
+local function IsEntityAlive(entity)
+    if not entity then return false end
+    local humanoid = entity:FindFirstChild("Humanoid")
+    return humanoid and humanoid.Health > 0
+end
+
+local function GetEnemiesInRange(character, range)
+    local enemies = workspace.Enemies:GetChildren()
+    local targets = {}
+    local playerPos = character:GetPivot().Position
+    
+    for _, enemy in ipairs(enemies) do
+        local rootPart = enemy:FindFirstChild("HumanoidRootPart")
+        if rootPart and IsEntityAlive(enemy) then
+            local distance = (rootPart.Position - playerPos).Magnitude
+            if distance <= range then
+                table.insert(targets, enemy)
+            end
+        end
+    end
+    return targets
+end
+
+function AttackNoCoolDown()
+    local character = plr.Character
+    if not character then return end
+    
+    local equippedWeapon = nil
+    for _, item in ipairs(character:GetChildren()) do
+        if item:IsA("Tool") then
+            equippedWeapon = item
+            break
+        end
+    end
+    
+    if not equippedWeapon then return end
+    
+    local enemiesInRange = GetEnemiesInRange(character, 60)
+    if #enemiesInRange == 0 then return end
+    
+    local attackEvent = replicated:WaitForChild("Modules"):WaitForChild("Net"):WaitForChild("RE/RegisterAttack")
+    local hitEvent = replicated:WaitForChild("Modules"):WaitForChild("Net"):WaitForChild("RE/RegisterHit")
+    
+    if not attackEvent or not hitEvent then return end
+    
+    local targets, mainTarget = {}, nil
+    for _, enemy in ipairs(enemiesInRange) do
+        if not enemy:GetAttribute("IsBoat") then
+            local HitboxLimbs = {
+                "RightLowerArm", "RightUpperArm", "LeftLowerArm", 
+                "LeftUpperArm", "RightHand", "LeftHand"
+            }
+            local head = enemy:FindFirstChild(HitboxLimbs[math.random(#HitboxLimbs)]) or enemy.PrimaryPart
+            if head then
+                table.insert(targets, {enemy, head})
+                mainTarget = head
+            end
+        end
+    end
+    
+    if not mainTarget then return end
+    
+    attackEvent:FireServer(0)
+    
+    local playerScripts = plr:FindFirstChild("PlayerScripts")
+    if not playerScripts then return end
+    
+    local localScript = playerScripts:FindFirstChildOfClass("LocalScript")
+    while not localScript do
+        playerScripts.ChildAdded:Wait()
+        localScript = playerScripts:FindFirstChildOfClass("LocalScript")
+    end
+    
+    local hitFunction
+    if getsenv then
+        local success, scriptEnv = pcall(getsenv, localScript)
+        if success and scriptEnv then
+            hitFunction = scriptEnv._G.SendHitsToServer
+        end
+    end
+    
+    local successFlags, combatRemoteThread = pcall(function()
+        return require(replicated.Modules.Flags).COMBAT_REMOTE_THREAD or false
+    end)
+    
+    if successFlags and combatRemoteThread and hitFunction then
+        hitFunction(mainTarget, targets)
+    elseif successFlags and not combatRemoteThread then
+        hitEvent:FireServer(mainTarget, targets)
+    end
+end
+
+pcall(function()
+    local CameraShakerR = require(replicated.Util.CameraShaker)
+    CameraShakerR:Stop()
+end)
+
+-- Fast Attack Loop
+task.spawn(function()
+    RunSer.Heartbeat:Connect(function()
+        pcall(function()
+            if not _G.FastAttack then return end
+            AttackNoCoolDown()
+        end)
+    end)
+end)
+
+-- ========== NO CLIP ==========
+task.spawn(function()
+    while task.wait() do
+        pcall(function()
+            if _G.AutoFarm then
+                for _, part in pairs(plr.Character:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.CanCollide = false
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+-- ========== ANTI FALL ==========
+task.spawn(function()
+    while task.wait() do
+        pcall(function()
+            if _G.AutoFarm and plr.Character:FindFirstChild("Humanoid") then
+                local hum = plr.Character.Humanoid
+                if hum.Health > 0 then
+                    hum:ChangeState(11)
+                    hum.PlatformStand = false
+                end
+            end
+        end)
+    end
+end)
+
+-- ========== ANIMATION SPEED ==========
+task.spawn(function()
+    while wait(0.5) do
+        pcall(function()
+            if _G.AutoFarm then
+                for _, track in pairs(plr.Character.Humanoid:GetPlayingAnimationTracks()) do
+                    track:AdjustSpeed(10)
+                end
+            end
+        end)
+    end
+end)
+
+-- ========== MAIN FARM LOOP ==========
+spawn(function()
+    while wait(0.5) do
+        if _G.AutoFarm then
+            pcall(function()
+                -- Trang bị vũ khí
+                EquipWeapon(_G.SelectWeapon)
+                
+                -- Nhận quest
+                GetQuest()
+                
+                -- Tìm mob
+                local mob = FindAnyMob(MobList)
+                
+                if mob then
+                    local hp = math.floor(mob.Humanoid.Health)
+                    local maxHp = math.floor(mob.Humanoid.MaxHealth)
+                    print("⚔️ Đang đánh "..mob.Name.." | HP: "..hp.."/"..maxHp)
+                    
+                    -- Farm mob
+                    repeat
+                        wait()
+                        if mob and mob:FindFirstChild("HumanoidRootPart") and mob.Humanoid.Health > 0 then
+                            Teleport(mob.HumanoidRootPart.CFrame * FarmDistance)
+                        end
+                        
+                        -- Check quest
+                        if not plr.PlayerGui.Main.Quest.Visible then
+                            print("⚠️ Mất quest, nhận lại...")
+                            break
+                        end
+                    until not _G.AutoFarm or not mob or mob.Humanoid.Health <= 0 or not mob.Parent
+                    
+                    if mob and mob.Humanoid.Health <= 0 then
+                        print("✅ Đã hạ "..mob.Name.."!")
+                        wait(0.3)
+                    end
+                else
+                    print("⏳ Không tìm thấy mob, chờ spawn...")
+                    wait(2)
+                end
+            end)
+        end
+    end
+end)
+
+-- ========== LOAD COMPLETE ==========
+wait(2)
