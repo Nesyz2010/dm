@@ -7,7 +7,7 @@ local Players = game:GetService("Players")
 local SPEED = 260
 
 -- Vị trí cần di chuyển tới
-local targetPos = CFrame.new(-233.90501403808594, 20.924442291259766, 5566.68603515625)
+local targetPos = CFrame.new(3007.37646484375, 509.60589599609375, -7307.5869140625)
 
 
 -- HÀM DI CHUYỂN (TWEEN)
