@@ -25,15 +25,15 @@ _G.FastAttack = true
 _G.BringMob = true -- BẬT/TẮT BRING MOB
 
 -- Thông tin quest
-local QuestGiver = "Cake Quest Giver 2"  
-local QuestName = "CakeQuest2"
+local QuestGiver = "Marine Commodore"  
+local QuestName = "Marine Rear Admiral"
 local QuestLevel = 2 
 
 -- Farm nhiều mob
 local UseMobList = true
 local MobList = {
-    "Cookie Crafter",
-    "Cake Guard", 
+    "Marine Commodores",
+    "Marine Rear Admirals", 
     "Baking Staff",
     "Head Baker"
 }
